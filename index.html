@@ -85,19 +85,6 @@ const draw = state => {
   $("me").innerHTML = art(state);
   [...$("states").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.s === state));
 };
-Object.entries(STATES).forEach(([key, [label, , icon]]) => {
-  const b = document.createElement("button");
-  b.textContent = `${icon || "😊"} ${label}`;
-  b.dataset.s = key;
-  b.onclick = async () => {
-    my.status = key;
-    draw(key);
-    say("");
-    try { await setDoc(doc(db, "users", auth.currentUser.uid), {status: key}, {merge: true}); }
-    catch (e) { say(e.code); }
-  };
-  $("states").append(b);
-});
 const welcome = p => { $("hello").textContent = `Hi ${p.nickname}!`; my = p; setEditing(false); useLook(p.look); draw(p.status || "awake"); show("home"); };
 const PARTS = {
   skin: ["#ffd9bd","#eeb58c","#c8865a","#8d5636"],
@@ -157,6 +144,19 @@ const setEditing = on => {
   $("save").textContent = on ? "Save avatar" : "Save profile";
 };
 
+Object.entries(STATES).forEach(([key, [label, , icon]]) => {
+  const b = document.createElement("button");
+  b.textContent = `${icon || "😊"} ${label}`;
+  b.dataset.s = key;
+  b.onclick = async () => {
+    my.status = key;
+    draw(key);
+    say("");
+    try { await setDoc(doc(db, "users", auth.currentUser.uid), {status: key}, {merge: true}); }
+    catch (e) { say(e.code); }
+  };
+  $("states").append(b);
+});
 $("google").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => say(e.code));
 $("logout").onclick = () => { stop(); signOut(auth); };
 
