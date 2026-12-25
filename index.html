@@ -14,6 +14,13 @@
   #avatars button{font-size:2.6rem;background:#fff;margin:0}
   #avatars button[aria-pressed=true]{background:#ff9fb2}
   [hidden]{display:none!important}
+  #me svg{width:220px;animation:bob 3s ease-in-out infinite}
+  .fx{animation:float 2s ease-in-out infinite}
+  #states{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #states button[aria-pressed=true]{background:#ff9fb2;color:#24303f}
+  @keyframes bob{50%{transform:translateY(-8px)}}
+  @keyframes float{50%{transform:translateY(-10px);opacity:.4}}
+  @media (prefers-reduced-motion:reduce){#me svg,.fx{animation:none}}
 </style>
 </head>
 <body>
@@ -35,7 +42,20 @@
 
   <section id="home" hidden>
     <p id="hello"></p>
+    <div id="me"></div>
+    <p>What are you doing?</p>
+    <div id="states"></div>
+    <button id="find">Talk to someone</button>
     <button id="logout">Sign out</button>
+  </section>
+
+  <section id="chat" hidden>
+    <p id="who"></p>
+    <div id="log" style="height:45vh;overflow-y:auto;background:#fff;border-radius:14px;padding:10px;text-align:left;overflow-wrap:anywhere"></div>
+    <input id="text" maxlength="500" placeholder="Type a message">
+    <button id="send">Send</button>
+    <button id="leave">Leave chat</button>
+    <button id="report">Report and block</button>
   </section>
 
   <p id="msg" role="alert"></p>
@@ -44,7 +64,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, query, where, orderBy, onSnapshot, addDoc, updateDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBJs59lRmm3IpuaYXBub_slBW9QlSisvzU",
@@ -56,9 +76,38 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const show = id => ["login","setup","home"].forEach(s => $(s).hidden = s !== id);
+const show = id => ["login","setup","home","chat"].forEach(s => $(s).hidden = s !== id);
 const say = text => $("msg").textContent = text;
-const welcome = p => { $("hello").textContent = `${p.avatar} Hi ${p.nickname}! Chat is coming next.`; show("home"); };
+const COLORS = {"🐱":"#ffc48c","🐼":"#f4f4f4","🦊":"#ff9a52","🐰":"#ffd6e0","🐸":"#9bdc7c","🐧":"#9db4d6","🐨":"#c5c9d3","🦄":"#e3c8ff","🐯":"#ffc94d"};
+const STATES = {awake:"😊 Awake", sleeping:"😴 Sleeping", singing:"🎤 Singing", travel:"✈️ Travelling"};
+let mine = "🐱";
+const draw = state => {
+  const c = COLORS[mine] || "#ffc48c", line = 'stroke="#24303f" stroke-width="5" fill="none" stroke-linecap="round"';
+  const eyes = state === "sleeping" ? `<path d="M65 105q12 10 24 0M111 105q12 10 24 0" ${line}/>`
+    : state === "singing" ? `<path d="M65 108q12-14 24 0M111 108q12-14 24 0" ${line}/>`
+    : '<circle cx="77" cy="103" r="8" fill="#24303f"/><circle cx="123" cy="103" r="8" fill="#24303f"/>';
+  const mouth = state === "singing" ? '<ellipse cx="100" cy="135" rx="12" ry="15" fill="#24303f"/>' : `<path d="M87 128q13 13 26 0" ${line}/>`;
+  const extra = {sleeping:"💤", singing:"🎵", travel:"✈️"}[state] || "";
+  $("me").innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Your avatar, ${state}">
+    <circle cx="52" cy="58" r="27" fill="${c}"/><circle cx="148" cy="58" r="27" fill="${c}"/>
+    <circle cx="100" cy="112" r="72" fill="${c}"/>${eyes}${mouth}
+    <circle cx="55" cy="128" r="10" fill="#ff7f9d" opacity=".5"/><circle cx="145" cy="128" r="10" fill="#ff7f9d" opacity=".5"/>
+    <text class="fx" x="150" y="45" font-size="42">${extra}</text></svg>`;
+  [...$("states").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.s === state));
+};
+Object.entries(STATES).forEach(([key, label]) => {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.dataset.s = key;
+  b.onclick = async () => {
+    draw(key);
+    say("");
+    try { await setDoc(doc(db, "users", auth.currentUser.uid), {status: key}, {merge: true}); }
+    catch (e) { say(e.code); }
+  };
+  $("states").append(b);
+});
+const welcome = p => { $("hello").textContent = `Hi ${p.nickname}!`; mine = p.avatar; my = p; draw(p.status || "awake"); show("home"); };
 let avatar = "";
 
 ["🐱","🐼","🦊","🐰","🐸","🐧","🐨","🦄","🐯"].forEach(a => {
@@ -73,7 +122,7 @@ let avatar = "";
 });
 
 $("google").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => say(e.code));
-$("logout").onclick = () => signOut(auth);
+$("logout").onclick = () => { stop(); signOut(auth); };
 
 onAuthStateChanged(auth, async user => {
   say("");
@@ -95,6 +144,93 @@ $("save").onclick = async () => {
     await setDoc(doc(db, "users", auth.currentUser.uid), profile);
     say("");
     welcome(profile);
+  } catch (e) { say(e.code); }
+};
+
+let my, chatId, other, timer, unsubs = [], searching = false;
+const me = () => auth.currentUser.uid;
+const lobby = () => doc(db, "lobby", "waiting");
+
+function stop() {
+  clearInterval(timer);
+  unsubs.forEach(u => u());
+  unsubs = [];
+  $("find").textContent = "Talk to someone";
+  if (searching) runTransaction(db, async tx => {
+    const w = await tx.get(lobby());
+    if (w.exists() && w.data().uid === me()) tx.delete(lobby());
+  }).catch(e => say(e.code));
+  searching = false;
+}
+
+const tryMatch = () => runTransaction(db, async tx => {
+  const w = await tx.get(lobby()), d = w.data();
+  if (d && d.uid !== me() && Date.now() - d.at.toMillis() < 90000) {
+    tx.set(doc(collection(db, "chats")), {users: [d.uid, me()], names: {[d.uid]: d.nick, [me()]: my.nickname}, ended: false});
+    tx.delete(lobby());
+  } else tx.set(lobby(), {uid: me(), nick: my.nickname, at: serverTimestamp()});
+}).catch(() => say("No match yet. Still trying."));
+
+$("find").onclick = () => {
+  if (searching) return stop();
+  searching = true;
+  say("");
+  $("find").textContent = "Searching... tap to stop";
+  let old;
+  unsubs.push(onSnapshot(query(collection(db, "chats"), where("users", "array-contains", me())), snap => {
+    if (!old) {
+      old = new Set(snap.docs.map(d => d.id));
+      tryMatch();
+      timer = setInterval(tryMatch, 20000);
+      return;
+    }
+    const c = snap.docs.find(d => !old.has(d.id) && !d.data().ended);
+    if (c) openChat(c.id, c.data());
+  }, e => say(e.code)));
+};
+
+function openChat(id, c) {
+  stop();
+  chatId = id;
+  other = c.users.find(u => u !== me());
+  $("who").textContent = "Talking to " + c.names[other];
+  $("log").textContent = "";
+  $("send").disabled = false;
+  say("");
+  show("chat");
+  unsubs.push(onSnapshot(query(collection(db, "chats", id, "messages"), orderBy("at")), snap => {
+    $("log").replaceChildren(...snap.docs.map(m => {
+      const p = document.createElement("p");
+      p.textContent = (m.data().from === me() ? "You: " : c.names[other] + ": ") + m.data().text;
+      return p;
+    }));
+    $("log").scrollTop = $("log").scrollHeight;
+  }, e => say(e.code)));
+  unsubs.push(onSnapshot(doc(db, "chats", id), d => {
+    if (d.data().ended) { $("send").disabled = true; say("Chat ended."); }
+  }));
+}
+
+$("send").onclick = async () => {
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  try { await addDoc(collection(db, "chats", chatId, "messages"), {from: me(), text, at: serverTimestamp()}); }
+  catch (e) { say(e.code); }
+};
+
+async function leave() {
+  stop();
+  try { await updateDoc(doc(db, "chats", chatId), {ended: true}); } catch (e) { say(e.code); }
+  show("home");
+}
+$("leave").onclick = () => { say(""); leave(); };
+$("report").onclick = async () => {
+  try {
+    await addDoc(collection(db, "reports"), {by: me(), against: other, chat: chatId, at: serverTimestamp()});
+    await setDoc(doc(db, "users", me(), "blocked", other), {at: serverTimestamp()});
+    await leave();
+    say("Reported and blocked.");
   } catch (e) { say(e.code); }
 };
 </script>
