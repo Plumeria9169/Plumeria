@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumeria</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#fff7d6;color:#24303f;text-align:center}
+  main{max-width:360px;margin:0 auto;padding:32px 20px}
+  h1{font-size:2.4rem;margin:0 0 8px}
+  input,button{font:inherit;box-sizing:border-box;width:100%;padding:14px;margin:8px 0;border-radius:14px;border:2px solid #24303f}
+  button{background:#24303f;color:#fff}
+  #avatars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  #avatars button{font-size:2.6rem;background:#fff;margin:0}
+  #avatars button[aria-pressed=true]{background:#ff9fb2}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>🌼 Plumeria</h1>
+
+  <section id="login">
+    <p>Meet new people. Talk kindly.</p>
+    <button id="google">Sign in with Google</button>
+  </section>
+
+  <section id="setup" hidden>
+    <input id="nick" maxlength="20" placeholder="Nickname (not your real name)">
+    <label>Date of birth <input id="dob" type="date"></label>
+    <p>Pick your avatar</p>
+    <div id="avatars"></div>
+    <button id="save">Save profile</button>
+  </section>
+
+  <section id="home" hidden>
+    <p id="hello"></p>
+    <button id="logout">Sign out</button>
+  </section>
+
+  <p id="msg" role="alert"></p>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyBJs59lRmm3IpuaYXBub_slBW9QlSisvzU",
+  authDomain: "plumeria-27a96.firebaseapp.com",
+  projectId: "plumeria-27a96",
+  storageBucket: "plumeria-27a96.firebasestorage.app",
+  messagingSenderId: "833070903203",
+  appId: "1:833070903203:web:b78bef40e8536397f6b416"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const show = id => ["login","setup","home"].forEach(s => $(s).hidden = s !== id);
+const say = text => $("msg").textContent = text;
+const welcome = p => { $("hello").textContent = `${p.avatar} Hi ${p.nickname}! Chat is coming next.`; show("home"); };
+let avatar = "";
+
+["🐱","🐼","🦊","🐰","🐸","🐧","🐨","🦄","🐯"].forEach(a => {
+  const b = document.createElement("button");
+  b.textContent = a;
+  b.setAttribute("aria-pressed", "false");
+  b.onclick = () => {
+    avatar = a;
+    [...$("avatars").children].forEach(c => c.setAttribute("aria-pressed", c === b));
+  };
+  $("avatars").append(b);
+});
+
+$("google").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => say(e.code));
+$("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  say("");
+  if (!user) return show("login");
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    snap.exists() ? welcome(snap.data()) : show("setup");
+  } catch (e) { say(e.code); }
+});
+
+$("save").onclick = async () => {
+  const nickname = $("nick").value.trim(), dob = $("dob").value;
+  if (!nickname || !dob || !avatar) return say("Add a nickname, date of birth and avatar.");
+  const adultOn = new Date(dob);
+  adultOn.setFullYear(adultOn.getFullYear() + 18);
+  if (adultOn > new Date()) return say("You must be 18 or older to use Plumeria.");
+  const profile = { nickname, avatar, adult: true, createdAt: serverTimestamp() };
+  try {
+    await setDoc(doc(db, "users", auth.currentUser.uid), profile);
+    say("");
+    welcome(profile);
+  } catch (e) { say(e.code); }
+};
+</script>
+</body>
+</html>
