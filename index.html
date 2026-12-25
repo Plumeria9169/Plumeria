@@ -14,7 +14,8 @@
   #avatars button{font-size:2.6rem;background:#fff;margin:0}
   #avatars button[aria-pressed=true]{background:#ff9fb2}
   [hidden]{display:none!important}
-  #me svg{width:220px;animation:bob 3s ease-in-out infinite}
+  #me svg,#preview svg{width:220px;border-radius:32px}
+  #me svg{animation:bob 3s ease-in-out infinite}
   .fx{animation:float 2s ease-in-out infinite}
   #states{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #states button[aria-pressed=true]{background:#ff9fb2;color:#24303f}
@@ -35,14 +36,16 @@
   <section id="setup" hidden>
     <input id="nick" maxlength="20" placeholder="Nickname (not your real name)">
     <label>Date of birth <input id="dob" type="date"></label>
-    <p>Pick your avatar</p>
-    <div id="avatars"></div>
+    <p>Make your avatar. Tap to change.</p>
+    <div id="preview"></div>
+    <div id="options"></div>
     <button id="save">Save profile</button>
   </section>
 
   <section id="home" hidden>
     <p id="hello"></p>
     <div id="me"></div>
+    <button id="edit">Change my avatar</button>
     <p>What are you doing?</p>
     <div id="states"></div>
     <button id="find">Talk to someone</button>
@@ -78,28 +81,16 @@ const auth = getAuth(app), db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const show = id => ["login","setup","home","chat"].forEach(s => $(s).hidden = s !== id);
 const say = text => $("msg").textContent = text;
-const COLORS = {"🐱":"#ffc48c","🐼":"#f4f4f4","🦊":"#ff9a52","🐰":"#ffd6e0","🐸":"#9bdc7c","🐧":"#9db4d6","🐨":"#c5c9d3","🦄":"#e3c8ff","🐯":"#ffc94d"};
-const STATES = {awake:"😊 Awake", sleeping:"😴 Sleeping", singing:"🎤 Singing", travel:"✈️ Travelling"};
-let mine = "🐱";
 const draw = state => {
-  const c = COLORS[mine] || "#ffc48c", line = 'stroke="#24303f" stroke-width="5" fill="none" stroke-linecap="round"';
-  const eyes = state === "sleeping" ? `<path d="M65 105q12 10 24 0M111 105q12 10 24 0" ${line}/>`
-    : state === "singing" ? `<path d="M65 108q12-14 24 0M111 108q12-14 24 0" ${line}/>`
-    : '<circle cx="77" cy="103" r="8" fill="#24303f"/><circle cx="123" cy="103" r="8" fill="#24303f"/>';
-  const mouth = state === "singing" ? '<ellipse cx="100" cy="135" rx="12" ry="15" fill="#24303f"/>' : `<path d="M87 128q13 13 26 0" ${line}/>`;
-  const extra = {sleeping:"💤", singing:"🎵", travel:"✈️"}[state] || "";
-  $("me").innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Your avatar, ${state}">
-    <circle cx="52" cy="58" r="27" fill="${c}"/><circle cx="148" cy="58" r="27" fill="${c}"/>
-    <circle cx="100" cy="112" r="72" fill="${c}"/>${eyes}${mouth}
-    <circle cx="55" cy="128" r="10" fill="#ff7f9d" opacity=".5"/><circle cx="145" cy="128" r="10" fill="#ff7f9d" opacity=".5"/>
-    <text class="fx" x="150" y="45" font-size="42">${extra}</text></svg>`;
+  $("me").innerHTML = art(state);
   [...$("states").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.s === state));
 };
-Object.entries(STATES).forEach(([key, label]) => {
+Object.entries(STATES).forEach(([key, [label, , icon]]) => {
   const b = document.createElement("button");
-  b.textContent = label;
+  b.textContent = `${icon || "😊"} ${label}`;
   b.dataset.s = key;
   b.onclick = async () => {
+    my.status = key;
     draw(key);
     say("");
     try { await setDoc(doc(db, "users", auth.currentUser.uid), {status: key}, {merge: true}); }
@@ -107,19 +98,64 @@ Object.entries(STATES).forEach(([key, label]) => {
   };
   $("states").append(b);
 });
-const welcome = p => { $("hello").textContent = `Hi ${p.nickname}!`; mine = p.avatar; my = p; draw(p.status || "awake"); show("home"); };
-let avatar = "";
+const welcome = p => { $("hello").textContent = `Hi ${p.nickname}!`; my = p; setEditing(false); useLook(p.look); draw(p.status || "awake"); show("home"); };
+const PARTS = {
+  skin: ["#ffd9bd","#eeb58c","#c8865a","#8d5636"],
+  hair: ["short","bob","long","curly","buns"],
+  hairColor: ["#2b2130","#7a3b2e","#e8b04b","#e86a92","#5868d8"],
+  eyes: ["round","happy","lashes"],
+  extra: ["none","glasses","cap","flower","headphones"],
+  top: ["#ffffff","#ff5c5c","#2fbf91","#ffc02e","#3a3f55"]
+};
+const NAMES = {skin:"Skin", hair:"Hair style", hairColor:"Hair colour", eyes:"Eyes", extra:"Accessory", top:"Shirt"};
+const look = {};
+const useLook = saved => Object.keys(PARTS).forEach(k => look[k] = saved?.[k] ?? 0);
+useLook();
 
-["🐱","🐼","🦊","🐰","🐸","🐧","🐨","🦄","🐯"].forEach(a => {
+const STATES = {awake:["Woke up","#2fc7a0",""], work:["At work","#ff7a2f","💼"], study:["Studying","#ffbe2e","📚"],
+  sleeping:["Sleeping","#4b45b8","💤"], singing:["Singing","#e0569b","🎵"], travel:["Travelling","#2f8cff","✈️"]};
+
+function art(state) {
+  const v = k => PARTS[k][look[k]], skin = v("skin"), hc = v("hairColor"), h = v("hair"), x = v("extra");
+  const [label, bg, icon] = STATES[state] || STATES.awake;
+  const o = 'stroke="#2b2130" stroke-width="4"', line = `${o} fill="none" stroke-linecap="round"`;
+  const back = {long:`<rect x="48" y="70" width="144" height="150" rx="60" fill="${hc}" ${o}/>`,
+    bob:`<rect x="48" y="65" width="144" height="115" rx="55" fill="${hc}" ${o}/>`,
+    buns:`<circle cx="62" cy="65" r="27" fill="${hc}" ${o}/><circle cx="178" cy="65" r="27" fill="${hc}" ${o}/>`}[h] || "";
+  const front = h === "curly"
+    ? [[68,100],[76,72],[100,58],[128,55],[155,66],[172,95]].map(([a,b]) => `<circle cx="${a}" cy="${b}" r="24" fill="${hc}"/>`).join("")
+    : `<path d="M55 118Q52 48 120 48T185 118Q150 105 135 78Q110 108 55 118Z" fill="${hc}" ${o}/>`;
+  const eyes = state === "sleeping" ? `<path d="M80 128q12 10 24 0M136 128q12 10 24 0" ${line}/>`
+    : v("eyes") === "happy" ? `<path d="M80 132q12-14 24 0M136 132q12-14 24 0" ${line}/>`
+    : [92,148].map(c => `<circle cx="${c}" cy="128" r="11" fill="#2b2130"/><circle cx="${c+4}" cy="124" r="4" fill="#fff"/>` +
+        (v("eyes") === "lashes" ? `<path d="M${c-13} 118q13-11 26 0" ${line}/>` : "")).join("");
+  const mouth = state === "singing" ? '<ellipse cx="120" cy="156" rx="9" ry="11" fill="#2b2130"/>' : `<path d="M108 152q12 12 24 0" ${line}/>`;
+  const acc = {glasses:`<g ${line}><circle cx="92" cy="128" r="19"/><circle cx="148" cy="128" r="19"/><path d="M111 128h18"/></g>`,
+    cap:`<path d="M58 90Q62 35 120 35T182 90Z" fill="#ff5c5c" ${o}/><rect x="110" y="80" width="95" height="16" rx="8" fill="#ff5c5c" ${o}/>`,
+    flower:[[170,62],[188,75],[181,96],[159,96],[152,75]].map(([a,b]) => `<circle cx="${a}" cy="${b}" r="12" fill="#fff"/>`).join("") + '<circle cx="170" cy="80" r="10" fill="#ffc02e"/>',
+    headphones:`<path d="M55 125Q55 40 120 40T185 125" stroke="#2b2130" stroke-width="10" fill="none"/><rect x="42" y="112" width="24" height="42" rx="11" fill="#ff5c5c" ${o}/><rect x="174" y="112" width="24" height="42" rx="11" fill="#ff5c5c" ${o}/>`}[x] || "";
+  return `<svg viewBox="0 0 240 240" role="img" aria-label="Avatar, ${label}">
+    <rect width="240" height="240" fill="${bg}"/>${back}
+    <path d="M62 240Q65 180 120 180T178 240Z" fill="${v("top")}" ${o}/>
+    <ellipse cx="120" cy="122" rx="62" ry="64" fill="${skin}" ${o}/>${front}${eyes}${mouth}
+    <circle cx="76" cy="150" r="8" fill="#ff6f8f" opacity=".5"/><circle cx="164" cy="150" r="8" fill="#ff6f8f" opacity=".5"/>${acc}
+    <text x="14" y="30" font-size="22" font-weight="800" fill="#fff">${label}</text>
+    <text class="fx" x="190" y="45" font-size="34">${icon}</text></svg>`;
+}
+const preview = () => $("preview").innerHTML = art("awake");
+Object.keys(PARTS).forEach(k => {
   const b = document.createElement("button");
-  b.textContent = a;
-  b.setAttribute("aria-pressed", "false");
-  b.onclick = () => {
-    avatar = a;
-    [...$("avatars").children].forEach(c => c.setAttribute("aria-pressed", c === b));
-  };
-  $("avatars").append(b);
+  b.textContent = "Change " + NAMES[k].toLowerCase();
+  b.onclick = () => { look[k] = (look[k] + 1) % PARTS[k].length; preview(); };
+  $("options").append(b);
 });
+preview();
+let editing = false;
+const setEditing = on => {
+  editing = on;
+  $("nick").hidden = $("dob").parentElement.hidden = on;
+  $("save").textContent = on ? "Save avatar" : "Save profile";
+};
 
 $("google").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => say(e.code));
 $("logout").onclick = () => { stop(); signOut(auth); };
@@ -135,18 +171,28 @@ onAuthStateChanged(auth, async user => {
 
 $("save").onclick = async () => {
   const nickname = $("nick").value.trim(), dob = $("dob").value;
-  if (!nickname || !dob || !avatar) return say("Add a nickname, date of birth and avatar.");
+  if (editing) {
+    try {
+      await setDoc(doc(db, "users", me()), {look}, {merge: true});
+      my.look = {...look};
+      setEditing(false);
+      say("");
+      welcome(my);
+    } catch (e) { say(e.code); }
+    return;
+  }
+  if (!nickname || !dob) return say("Add a nickname and date of birth.");
   const adultOn = new Date(dob);
   adultOn.setFullYear(adultOn.getFullYear() + 18);
   if (adultOn > new Date()) return say("You must be 18 or older to use Plumeria.");
-  const profile = { nickname, avatar, adult: true, createdAt: serverTimestamp() };
+  const profile = { nickname, look: {...look}, adult: true, createdAt: serverTimestamp() };
   try {
     await setDoc(doc(db, "users", auth.currentUser.uid), profile);
     say("");
     welcome(profile);
   } catch (e) { say(e.code); }
 };
-
+$("edit").onclick = () => { stop(); say(""); setEditing(true); preview(); show("setup"); };
 let my, chatId, other, timer, unsubs = [], searching = false;
 const me = () => auth.currentUser.uid;
 const lobby = () => doc(db, "lobby", "waiting");
