@@ -16,6 +16,10 @@
   #people{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:calc((100% - 16px)/3);gap:8px;height:min(75vh,570px);overflow-y:auto}
   #people button{margin:0;padding:4px;background:#fff;color:#24303f;min-height:0;display:flex;flex-direction:column}
   #people svg{flex:1;min-height:0;width:100%;border-radius:10px}
+  #stories{display:flex;gap:10px;overflow-x:auto;text-align:center}
+  #stories button{flex:0 0 76px;margin:0;padding:0;border:0;background:none;color:inherit;font-size:.8rem;overflow:hidden}
+  #stories svg{display:block;width:70px;height:70px;margin:auto;border-radius:50%;border:3px solid #e86a92}
+  summary{padding:12px}
   [hidden]{display:none!important}
   #options{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   #preview{position:sticky;top:0}
@@ -50,12 +54,15 @@
   <section id="home" hidden>
     <p id="hello"></p>
     <div id="ask" hidden><p id="asker"></p><button id="accept">Accept</button><button id="decline">Decline</button></div>
-    <p>Tap someone to ask for a chat</p>
+    <p>People you've talked to</p>
+    <div id="stories"></div>
+    <p>Online now. Tap to ask for a chat.</p>
     <div id="people"></div>
-    <div id="me"></div>
     <button id="edit">Change my avatar</button>
-    <p>What are you doing?</p>
-    <div id="states"></div>
+    <details><summary>My status</summary>
+      <div id="me"></div>
+      <div id="states"></div>
+    </details>
     <button id="find">Talk to a random person</button>
     <button id="logout">Sign out</button>
   </section>
@@ -330,7 +337,7 @@ $("report").onclick = async () => {
   } catch (e) { say(e.code); }
 };
 
-let browse = [], beat, people = [], blockedIds = new Set(), request;
+let talked = [], browse = [], beat, people = [], blockedIds = new Set(), request;
 const fresh = (t, seconds) => t && Date.now() - t.toMillis() < seconds * 1000;
 
 function card(p) {
@@ -344,7 +351,18 @@ function card(p) {
   b.onclick = () => invite(p);
   return b;
 }
+function renderStories() {
+  const seen = new Map();
+  talked.forEach(c => {
+    const id = c.users.find(u => u !== me());
+    if (!blockedIds.has(id)) seen.set(id, c.names[id]);
+  });
+  $("stories").replaceChildren(...[...seen].map(([id, nick]) =>
+    card(people.find(p => p.id === id) || {id, nick})));
+  if (!seen.size) $("stories").textContent = "No chats yet.";
+}
 function render() {
+  renderStories();
   const list = people.filter(p => p.id !== me() && !blockedIds.has(p.id) && fresh(p.at, 90));
   $("people").replaceChildren(...list.map(card));
   if (!list.length) $("people").textContent = "No one else is online yet.";
@@ -359,6 +377,10 @@ function startBrowse() {
   if (browse.length) return;
   beat = setInterval(publish, 30000);
   browse = [
+    onSnapshot(query(collection(db, "chats"), where("users", "array-contains", me())), snap => {
+      talked = snap.docs.map(d => d.data());
+      render();
+    }, e => say(e.code)),
     onSnapshot(collection(db, "online"), snap => {
       people = snap.docs.map(d => ({id: d.id, ...d.data({serverTimestamps: "estimate"})}));
       render();
@@ -379,7 +401,7 @@ async function stopBrowse() {
   clearInterval(beat);
   browse.forEach(u => u());
   browse = [];
-  try { await deleteDoc(doc(db, "online", me())); } catch (e) { say(e.code); }
+  try { await setDoc(doc(db, "online", me()), {nick: my.nickname, look: my.look || {}, at: new Date(0)}); } catch (e) { say(e.code); }
 }
 function invite(p) {
   stop();
