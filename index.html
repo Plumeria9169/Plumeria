@@ -14,6 +14,8 @@
   #avatars button{font-size:2.6rem;background:#fff;margin:0}
   #avatars button[aria-pressed=true]{background:#ff9fb2}
   [hidden]{display:none!important}
+  #options{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #preview{position:sticky;top:0}
   #me svg,#preview svg{width:220px;border-radius:32px}
   #me svg{animation:bob 3s ease-in-out infinite}
   .fx{animation:float 2s ease-in-out infinite}
@@ -87,52 +89,93 @@ const draw = state => {
 };
 const welcome = p => { $("hello").textContent = `Hi ${p.nickname}!`; my = p; setEditing(false); useLook(p.look); draw(p.status || "awake"); show("home"); };
 const PARTS = {
-  skin: ["#ffd9bd","#eeb58c","#c8865a","#8d5636"],
-  hair: ["short","bob","long","curly","buns"],
-  hairColor: ["#2b2130","#7a3b2e","#e8b04b","#e86a92","#5868d8"],
-  eyes: ["round","happy","lashes"],
-  extra: ["none","glasses","cap","flower","headphones"],
-  top: ["#ffffff","#ff5c5c","#2fbf91","#ffc02e","#3a3f55"]
+  gender: ["Girl","Boy"],
+  face: [[1,1],[.9,.9],[1.1,1.08],[.9,1.03],[1.1,.96]],
+  skin: ["#ffe6d5","#ffd9bd","#f6c6a0","#eeb58c","#d99c6c","#c8865a","#a66a45","#8d5636","#6b3f2a","#4a2c1e"],
+  hair: [0,1,2,3,4,5,6,7],
+  hairColor: ["#2b2130","#6b3a2e","#b5562f","#e8b04b","#f4e1a0","#e86a92","#8b5cf6","#3b82f6","#2fbf91","#d9dbe4"],
+  eyes: ["#6b3a2e","#2f6fd6","#2a9d6f","#8b4fd1","#c0392b","#2b2130"],
+  hat: ["none","cap","beanie","bucket","crown","bow","catears","headphones","witch"],
+  chain: ["none","gold","silver","pearls","heart","star","choker"],
+  dress: ["tee","hoodie","sailor","suit","frock","kurta","jacket","stripes"],
+  color: ["#ffffff","#ff5c5c","#ff8fc0","#ffc02e","#2fbf91","#4a90ff","#8b5cf6","#3a3f55"]
 };
-const NAMES = {skin:"Skin", hair:"Hair style", hairColor:"Hair colour", eyes:"Eyes", extra:"Accessory", top:"Shirt"};
+const NAMES = {gender:"Girl / Boy", face:"Face size", skin:"Skin colour", hair:"Hairstyle", hairColor:"Hair colour", eyes:"Eye colour", hat:"Hat", chain:"Chain", dress:"Dress", color:"Dress colour"};
 const look = {};
-const useLook = saved => Object.keys(PARTS).forEach(k => look[k] = saved?.[k] ?? 0);
+const useLook = saved => Object.keys(PARTS).forEach(k => look[k] = (saved?.[k] ?? 0) % PARTS[k].length);
 useLook();
 
 const STATES = {awake:["Woke up","#2fc7a0",""], work:["At work","#ff7a2f","💼"], study:["Studying","#ffbe2e","📚"],
   sleeping:["Sleeping","#4b45b8","💤"], singing:["Singing","#e0569b","🎵"], travel:["Travelling","#2f8cff","✈️"]};
 
 function art(state) {
-  const v = k => PARTS[k][look[k]], skin = v("skin"), hc = v("hairColor"), h = v("hair"), x = v("extra");
+  const v = k => PARTS[k][look[k]], girl = look.gender === 0, hc = v("hairColor"), col = v("color"), h = look.hair;
   const [label, bg, icon] = STATES[state] || STATES.awake;
-  const o = 'stroke="#2b2130" stroke-width="4"', line = `${o} fill="none" stroke-linecap="round"`;
-  const back = {long:`<rect x="48" y="70" width="144" height="150" rx="60" fill="${hc}" ${o}/>`,
-    bob:`<rect x="48" y="65" width="144" height="115" rx="55" fill="${hc}" ${o}/>`,
-    buns:`<circle cx="62" cy="65" r="27" fill="${hc}" ${o}/><circle cx="178" cy="65" r="27" fill="${hc}" ${o}/>`}[h] || "";
-  const front = h === "curly"
-    ? [[68,100],[76,72],[100,58],[128,55],[155,66],[172,95]].map(([a,b]) => `<circle cx="${a}" cy="${b}" r="24" fill="${hc}"/>`).join("")
-    : `<path d="M55 118Q52 48 120 48T185 118Q150 105 135 78Q110 108 55 118Z" fill="${hc}" ${o}/>`;
-  const eyes = state === "sleeping" ? `<path d="M80 128q12 10 24 0M136 128q12 10 24 0" ${line}/>`
-    : v("eyes") === "happy" ? `<path d="M80 132q12-14 24 0M136 132q12-14 24 0" ${line}/>`
-    : [92,148].map(c => `<circle cx="${c}" cy="128" r="11" fill="#2b2130"/><circle cx="${c+4}" cy="124" r="4" fill="#fff"/>` +
-        (v("eyes") === "lashes" ? `<path d="M${c-13} 118q13-11 26 0" ${line}/>` : "")).join("");
-  const mouth = state === "singing" ? '<ellipse cx="120" cy="156" rx="9" ry="11" fill="#2b2130"/>' : `<path d="M108 152q12 12 24 0" ${line}/>`;
-  const acc = {glasses:`<g ${line}><circle cx="92" cy="128" r="19"/><circle cx="148" cy="128" r="19"/><path d="M111 128h18"/></g>`,
-    cap:`<path d="M58 90Q62 35 120 35T182 90Z" fill="#ff5c5c" ${o}/><rect x="110" y="80" width="95" height="16" rx="8" fill="#ff5c5c" ${o}/>`,
-    flower:[[170,62],[188,75],[181,96],[159,96],[152,75]].map(([a,b]) => `<circle cx="${a}" cy="${b}" r="12" fill="#fff"/>`).join("") + '<circle cx="170" cy="80" r="10" fill="#ffc02e"/>',
-    headphones:`<path d="M55 125Q55 40 120 40T185 125" stroke="#2b2130" stroke-width="10" fill="none"/><rect x="42" y="112" width="24" height="42" rx="11" fill="#ff5c5c" ${o}/><rect x="174" y="112" width="24" height="42" rx="11" fill="#ff5c5c" ${o}/>`}[x] || "";
+  const o = 'stroke="#2b2130" stroke-width="3" stroke-linejoin="round"', line = 'stroke="#2b2130" stroke-width="4" fill="none" stroke-linecap="round"';
+  const P = (d, f) => `<path d="${d}" fill="${f}" ${o}/>`, C = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${o}/>`;
+  const long = P("M55 100Q50 40 120 40T185 100L195 205Q160 220 150 180H90Q80 220 45 205Z", hc);
+  const bob = P("M55 100Q50 40 120 40T185 100V165Q155 185 120 160Q85 185 55 165Z", hc);
+  const twin = P("M62 75Q15 90 35 195Q65 170 70 110Z", hc) + P("M178 75Q225 90 205 195Q175 170 170 110Z", hc);
+  const pony = P("M165 60Q230 55 205 190Q180 160 175 100Z", hc);
+  const buns = C(68, 55, 24, hc) + C(172, 55, 24, hc);
+  // Girl styles: long, bob, twin tails, ponytail, buns, wavy, side long, short
+  const back = girl ? [long, bob, twin, pony, buns, long + C(55,195,18,hc) + C(185,195,18,hc), pony + bob, ""][h]
+    : ["", "", "", bob, "", long, C(120,38,22,hc), ""][h];
+  const top = "M60 112Q48 42 120 42T180 112";
+  const fringes = [
+    "L166 80L150 108L140 78L118 110L110 76L86 108L80 80Z",
+    "Q150 100 135 72Q110 108 60 112Z",
+    "L170 75Q120 100 70 75Z",
+    "L175 90L155 70L150 100L125 68L105 100L92 70L70 95Z"
+  ];
+  let front = P(top + fringes[girl ? h % 3 : [3,1,0,2,2,0,3,1][h]], hc);
+  if (!girl && h === 0) front += P("M70 68L62 30L92 50L105 18L125 46L155 20L152 52L185 40L168 75Q120 50 70 68Z", hc);
+  if (!girl && h === 4) front = [[70,85],[83,62],[105,50],[132,50],[156,62],[170,85]].map(([x,y]) => C(x,y,19,hc)).join("");
+  if (!girl && h === 7) front = P("M64 90Q65 48 120 48T176 90Q120 62 64 90Z", hc);
+  const body = P("M55 240Q62 180 120 180T185 240Z", col);
+  const dress = {
+    tee: "", hoodie: P("M78 190Q120 235 162 190L150 182Q120 205 90 182Z", col) + `<path d="M108 208v22M132 208v22" ${line}/>`,
+    sailor: P("M80 186L120 222L160 186L172 205L120 235L68 205Z", "#2b4a8b") + P("M110 218h20l-10 18Z", "#ff5c5c"),
+    suit: P("M98 182L120 235L142 182Z", "#fff") + P("M114 192h12l5 35-11 10-11-10Z", "#ff5c5c"),
+    frock: P("M75 215Q120 195 165 215L190 240H50Z", col) + [90,120,150].map(x => C(x,228,5,"#fff")).join(""),
+    kurta: `<path d="M100 184Q120 205 140 184M120 197v43" stroke="#ffd35a" stroke-width="5" fill="none"/>`,
+    jacket: P("M92 184L105 240H135L148 184Q120 200 92 184Z", "#fff"),
+    stripes: `<path d="M68 208h104M60 226h120" stroke="#fff" stroke-width="7"/>`
+  }[v("dress")];
+  const necklace = c => `<path d="M100 184Q120 215 140 184" stroke="${c}" stroke-width="5" fill="none"/>`;
+  const chain = {none:"", gold:necklace("#ffc400"), silver:necklace("#cfd6e4"),
+    pearls:`<path d="M100 184Q120 215 140 184" stroke="#fff" stroke-width="8" stroke-dasharray="1 9" stroke-linecap="round" fill="none"/>`,
+    heart:necklace("#ffc400") + P("M120 212l-10-10q0-10 10-4q10-6 10 4Z", "#ff3b6b"),
+    star:necklace("#cfd6e4") + P("M120 192l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1Z", "#ffc400"),
+    choker:`<path d="M106 178q14 8 28 0" stroke="#2b2130" stroke-width="7" fill="none"/>` + C(120,187,5,"#ffc400")}[v("chain")];
+  const eye = x => state === "sleeping" ? `<path d="M${x-13} 118q13 9 26 0" ${line}/>` :
+    `<ellipse cx="${x}" cy="117" rx="13" ry="${girl ? 17 : 12}" fill="#fff"/><ellipse cx="${x}" cy="119" rx="9" ry="${girl ? 14 : 10}" fill="${v("eyes")}"/>
+     <circle cx="${x}" cy="120" r="5" fill="#2b2130"/><circle cx="${x+4}" cy="112" r="4" fill="#fff"/><circle cx="${x-3}" cy="126" r="2" fill="#fff"/>
+     <path d="M${x-15} ${girl ? 104 : 108}q15-9 30 0" ${line}/>` + (girl ? `<path d="M${x+(x<120?-15:15)} 104l${x<120?-6:6}-4" ${line}/>` : "");
+  const face = P("M64 100Q64 55 120 55T176 100Q178 138 148 162Q120 184 92 162Q62 138 64 100Z", v("skin")) +
+    eye(93) + eye(147) + `<path d="M80 ${girl?91:94}l24-3M136 ${girl?88:91}l24 3" ${line}/><path d="M121 134l-3 5" ${line}/>` +
+    (state === "singing" ? '<ellipse cx="120" cy="155" rx="8" ry="10" fill="#8b2942"/>' : `<path d="M110 152q10 8 20 0" ${line}/>`) +
+    (girl ? '<ellipse cx="80" cy="140" rx="10" ry="5" fill="#ff6f8f" opacity=".5"/><ellipse cx="160" cy="140" rx="10" ry="5" fill="#ff6f8f" opacity=".5"/>' : "");
+  const hat = {none:"",
+    cap: P("M62 75Q66 25 120 25T178 75Z", col) + P("M110 68H205Q200 88 150 80Z", col),
+    beanie: P("M60 80Q60 15 120 15T180 80Z", col) + P("M58 66H182V84H58Z", "#fff") + C(120,18,11,"#fff"),
+    bucket: P("M75 70L85 28H155L165 70Z", col) + P("M45 82L75 62H165L195 82Z", col),
+    crown: P("M80 58L75 18L100 38L120 8L140 38L165 18L160 58Z", "#ffc400"),
+    bow: P("M150 58L120 38V78ZM150 58L180 38V78Z", "#ff3b6b") + C(150,58,9,"#ff3b6b"),
+    catears: P("M66 72L62 18L108 48ZM174 72L178 18L132 48Z", hc) + P("M74 58L72 34L92 47ZM166 58L168 34L148 47Z", "#ff8fc0"),
+    headphones: `<path d="M57 110Q52 35 120 35T183 110" stroke="#2b2130" stroke-width="9" fill="none"/>` + C(58,118,17,col) + C(182,118,17,col),
+    witch: P("M70 65L135 5L170 65Z", "#4b2a7b") + P("M35 72Q120 45 205 72Q120 95 35 72Z", "#4b2a7b")
+  }[v("hat")];
+  const [sx, sy] = v("face"), head = g => `<g transform="translate(120 120) scale(${sx} ${sy}) translate(-120 -120)">${g}</g>`;
   return `<svg viewBox="0 0 240 240" role="img" aria-label="Avatar, ${label}">
-    <rect width="240" height="240" fill="${bg}"/>${back}
-    <path d="M62 240Q65 180 120 180T178 240Z" fill="${v("top")}" ${o}/>
-    <ellipse cx="120" cy="122" rx="62" ry="64" fill="${skin}" ${o}/>${front}${eyes}${mouth}
-    <circle cx="76" cy="150" r="8" fill="#ff6f8f" opacity=".5"/><circle cx="164" cy="150" r="8" fill="#ff6f8f" opacity=".5"/>${acc}
-    <text x="14" y="30" font-size="22" font-weight="800" fill="#fff">${label}</text>
-    <text class="fx" x="190" y="45" font-size="34">${icon}</text></svg>`;
+    <rect width="240" height="240" fill="${bg}"/>${head(back)}${body}${dress}${chain}${head(face + front + hat)}
+    <text x="12" y="24" font-size="19" font-weight="800" fill="#fff">${label}</text>
+    <text class="fx" x="192" y="40" font-size="32">${icon}</text></svg>`;
 }
 const preview = () => $("preview").innerHTML = art("awake");
 Object.keys(PARTS).forEach(k => {
   const b = document.createElement("button");
-  b.textContent = "Change " + NAMES[k].toLowerCase();
+  b.textContent = NAMES[k];
   b.onclick = () => { look[k] = (look[k] + 1) % PARTS[k].length; preview(); };
   $("options").append(b);
 });
